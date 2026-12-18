@@ -69,7 +69,8 @@
   // 2) Where the customer goes after submitting.
   //    Short link is the exact one decoded from the Bajaj QR.
   //    To use the long link instead, copy it straight from the browser address bar and paste here.
-  const BAJAJ_URL = 'https://bfin.in/?ND9A8PKK';
+  const BAJAJ_URL = 'https://www.bajajfinserv.in/qr-code-web-page?xc=5RRm1894tQdo+mr1X5W1zBg3f/TOHJeQrrjCwwlaiSJft9r9JYTQ+NQ7NbWGKJGJ&utm_source=ACMS';
+  // Backup (short link from Bajaj's own QR): https://bfin.in/?ND9A8PKK
 
   const form = document.getElementById('leadForm');
   const btn = document.getElementById('submitBtn');
@@ -106,20 +107,21 @@
     btn.disabled = true;
     btn.textContent = 'Please wait...';
 
+    // sendBeacon delivers the data in the background even after the page leaves,
+    // so the customer goes to Bajaj immediately instead of waiting for Google.
+    const body = JSON.stringify(data);
+    let sent = false;
     try {
-      await Promise.race([
-        fetch(SHEET_URL, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(data),
-          keepalive: true
-        }),
-        new Promise(r => setTimeout(r, 4000)) // never make the customer wait more than 4s
-      ]);
-    } catch (err) { /* still send them to Bajaj */ }
+      sent = navigator.sendBeacon(SHEET_URL, new Blob([body], { type: 'text/plain;charset=utf-8' }));
+    } catch (err) {}
+    if (!sent) {
+      try {
+        fetch(SHEET_URL, { method: 'POST', mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body, keepalive: true });
+      } catch (err) {}
+    }
 
-    location.href = BAJAJ_URL;
+    setTimeout(() => { location.href = BAJAJ_URL; }, 300);
   });
 
   // If customer presses Back from Bajaj, re-enable the button
