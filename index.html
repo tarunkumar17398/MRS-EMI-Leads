@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MRS – EMI Offers</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: linear-gradient(180deg, #ffd54f 0%, #ffb300 100%);
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+  }
+  .card {
+    width: 100%; max-width: 420px; background: #fff; border-radius: 18px;
+    padding: 28px 22px; box-shadow: 0 10px 30px rgba(0,0,0,.15);
+  }
+  h1 { margin: 0 0 4px; font-size: 24px; color: #c62828; text-align: center; }
+  .sub { margin: 0 0 22px; text-align: center; color: #555; font-size: 15px; }
+  label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 6px; color: #222; }
+  input {
+    width: 100%; padding: 13px 14px; font-size: 16px;
+    border: 1.5px solid #ccc; border-radius: 10px; outline: none;
+  }
+  input:focus { border-color: #ff6f00; }
+  .err { color: #c62828; font-size: 13px; min-height: 16px; margin-top: 4px; }
+  button {
+    width: 100%; margin-top: 22px; padding: 15px; font-size: 17px; font-weight: 700;
+    color: #fff; background: #ff6f00; border: none; border-radius: 12px; cursor: pointer;
+  }
+  button:disabled { opacity: .7; cursor: wait; }
+  .note { font-size: 12px; color: #777; text-align: center; margin-top: 14px; line-height: 1.4; }
+  .hp { position: absolute; left: -9999px; }
+</style>
+</head>
+<body>
+  <form class="card" id="leadForm" novalidate>
+    <h1>Modern Radio Service</h1>
+    <p class="sub">Fill your details to unlock EMI offers</p>
+
+    <label for="name">Name</label>
+    <input id="name" name="name" type="text" autocomplete="name" required>
+    <div class="err" id="err-name"></div>
+
+    <label for="phone">Phone Number</label>
+    <input id="phone" name="phone" type="tel" inputmode="numeric" maxlength="14" autocomplete="tel" required>
+    <div class="err" id="err-phone"></div>
+
+    <label for="product">Interested Product</label>
+    <input id="product" name="product" type="text" placeholder="e.g. TV, Fridge, AC" required>
+    <div class="err" id="err-product"></div>
+
+    <label for="area">Area</label>
+    <input id="area" name="area" type="text" placeholder="e.g. Papanasam" required>
+    <div class="err" id="err-area"></div>
+
+    <!-- spam trap: humans never see or fill this -->
+    <input class="hp" id="website" name="website" type="text" tabindex="-1" autocomplete="off">
+
+    <button type="submit" id="submitBtn">Continue</button>
+    <p class="note">By continuing, you agree to MRS contacting you about offers.<br>You'll be taken to Bajaj Finance to complete your EMI process.</p>
+  </form>
+
+<script>
+  // 1) Paste your Google Apps Script Web App URL here
+  const SHEET_URL = 'https://script.google.com/macros/s/AKfycbyXxVjYYSWVxuVLm00Skhlsj2Q5w1MU5LcBqq2HOD5pj7DPj8K2L0QVkAGMAAz13AdK7w/exec';
+
+  // 2) Where the customer goes after submitting.
+  //    Short link is the exact one decoded from the Bajaj QR.
+  //    To use the long link instead, copy it straight from the browser address bar and paste here.
+  const BAJAJ_URL = 'https://bfin.in/?ND9A8PKK';
+
+  const form = document.getElementById('leadForm');
+  const btn = document.getElementById('submitBtn');
+  const src = new URLSearchParams(location.search).get('src') || 'direct';
+
+  function setErr(id, msg) { document.getElementById('err-' + id).textContent = msg || ''; }
+
+  function cleanPhone(v) {
+    let p = v.replace(/\D/g, '');
+    if (p.length === 12 && p.startsWith('91')) p = p.slice(2);
+    if (p.length === 11 && p.startsWith('0')) p = p.slice(1);
+    return p;
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const data = {
+      name: form.name.value.trim(),
+      phone: cleanPhone(form.phone.value),
+      product: form.product.value.trim(),
+      area: form.area.value.trim(),
+      website: form.website.value,
+      src
+    };
+
+    let ok = true;
+    ['name','phone','product','area'].forEach(f => setErr(f, ''));
+    if (data.name.length < 2) { setErr('name', 'Please enter your name'); ok = false; }
+    if (!/^[6-9]\d{9}$/.test(data.phone)) { setErr('phone', 'Enter a valid 10-digit mobile number'); ok = false; }
+    if (!data.product) { setErr('product', 'Please enter the product'); ok = false; }
+    if (!data.area) { setErr('area', 'Please enter your area'); ok = false; }
+    if (!ok) return;
+
+    btn.disabled = true;
+    btn.textContent = 'Please wait...';
+
+    try {
+      await Promise.race([
+        fetch(SHEET_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(data),
+          keepalive: true
+        }),
+        new Promise(r => setTimeout(r, 4000)) // never make the customer wait more than 4s
+      ]);
+    } catch (err) { /* still send them to Bajaj */ }
+
+    location.href = BAJAJ_URL;
+  });
+
+  // If customer presses Back from Bajaj, re-enable the button
+  window.addEventListener('pageshow', () => { btn.disabled = false; btn.textContent = 'Continue'; });
+</script>
+</body>
+</html>
